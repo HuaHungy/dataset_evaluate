@@ -7,7 +7,7 @@ Usage:
 python scripts/mmk.py \
     --data_dir /home/user/dataset_evaluate/转化前数据/AIRBOT_MMK2_medicine_bottle_storage/episode_0 \
     --output_dir output/mmk \
-    --num_images 10
+    --num_images 50
 """
 
 import argparse

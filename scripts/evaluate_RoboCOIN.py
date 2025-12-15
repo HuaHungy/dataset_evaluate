@@ -1,16 +1,17 @@
-'''
+"""
 
 python scripts/evaluate_RoboCOIN.py \
---dataset_root /home/kemove/dataset_evaluate/example/CoRobot \
---output_dir /home/kemove/dataset_evaluate/example/CoRobot/evaluate_RoboCOIN \
---num_frames 500  
+--dataset_root 转化前数据/AIRBOT_MMK2_medicine_bottle_storage \
+--output_dir output/mmk2 \
+--num_frames 50
 
-'''
-import os
-import json
+"""
+
 import argparse
 import glob
-import sys
+import json
+import os
+
 import numpy as np
 
 try:
@@ -62,13 +63,13 @@ def read_first_row(file):
 def read_rows(file, count):
     if pd is not None:
         df = pd.read_parquet(file)
-        return df.iloc[: (count or len(df)) ].to_dict(orient="records")
+        return df.iloc[: (count or len(df))].to_dict(orient="records")
     if pq is not None:
         t = pq.read_table(file)
         n = t.num_rows if count is None else min(count, t.num_rows)
         rb = t.slice(0, n).to_pydict()
         cols = list(rb.keys())
-        return [ {c: rb[c][i] for c in cols} for i in range(n) ]
+        return [{c: rb[c][i] for c in cols} for i in range(n)]
     raise RuntimeError("Requires pandas or pyarrow")
 
 
@@ -98,7 +99,9 @@ def flatten_row(row, names_map):
 def build_desired_columns(names_map):
     state_names = names_map.get("observation.state") or []
     action_names = names_map.get("action") or []
-    filt = lambda ns, prefix: [f"{prefix}.{n}" for n in ns if ("joint_" in n or "gripper_open" in n)]
+    filt = lambda ns, prefix: [
+        f"{prefix}.{n}" for n in ns if ("joint_" in n or "gripper_open" in n)
+    ]
     return filt(state_names, "observation.state"), filt(action_names, "action")
 
 
@@ -109,6 +112,7 @@ def write_csv(rows, path):
         pd.DataFrame(rows).to_csv(path, index=False)
         return
     import csv
+
     keys = sorted(set().union(*[r.keys() for r in rows]))
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=keys)
@@ -135,8 +139,11 @@ def build_video_paths(dataset_root, episode_file, camera_keys):
 
 def main():
     import time
+
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dataset_root", default="/home/kemove/dataset_evaluate/example/CoRobot")
+    ap.add_argument(
+        "--dataset_root", default="/home/kemove/dataset_evaluate/example/CoRobot"
+    )
     ap.add_argument("--output_state_csv", default="first_frames_state.csv")
     ap.add_argument("--output_action_csv", default="first_frames_action.csv")
     ap.add_argument("--sample_file")
@@ -147,8 +154,14 @@ def main():
     t0 = time.perf_counter()
     names_map = load_feature_names(args.dataset_root)
     state_cols, action_cols = build_desired_columns(names_map)
-    files = [args.sample_file] if args.sample_file else list_parquet_files(args.dataset_root)
-    files = files[: (args.num_episodes or len(files)) ] if not args.sample_file else files
+    files = (
+        [args.sample_file]
+        if args.sample_file
+        else list_parquet_files(args.dataset_root)
+    )
+    files = (
+        files[: (args.num_episodes or len(files))] if not args.sample_file else files
+    )
     state_rows = []
     action_rows = []
     for file in files:
@@ -157,11 +170,17 @@ def main():
             flat = flatten_row(r, names_map)
             state_rows.append({k: flat.get(k) for k in state_cols})
             action_rows.append({k: flat.get(k) for k in action_cols})
-    out_dir = args.output_dir or os.path.join(args.dataset_root, "exports", time.strftime("%Y%m%d_%H%M%S"))
+    out_dir = args.output_dir or os.path.join(
+        args.dataset_root, "exports", time.strftime("%Y%m%d_%H%M%S")
+    )
     os.makedirs(out_dir, exist_ok=True)
     camera_keys = [k for k in names_map.keys() if k.startswith("observation.images.")]
     if not camera_keys:
-        camera_keys = ["observation.images.cam_high_rgb", "observation.images.cam_left_wrist_rgb", "observation.images.cam_right_wrist_rgb"]
+        camera_keys = [
+            "observation.images.cam_high_rgb",
+            "observation.images.cam_left_wrist_rgb",
+            "observation.images.cam_right_wrist_rgb",
+        ]
     images_saved = 0
     missing = 0
     for file in files:
@@ -172,7 +191,7 @@ def main():
             for i in range(args.num_frames or 1):
                 out_img = os.path.join(out_dir, f"{base}_{key}_frame{i}.jpg")
                 extract_specific_frame(vpath, i, out_img)
-            images_saved += (args.num_frames or 1)
+            images_saved += args.num_frames or 1
     os.makedirs(out_dir, exist_ok=True)
     state_path = os.path.join(out_dir, os.path.basename(args.output_state_csv))
     action_path = os.path.join(out_dir, os.path.basename(args.output_action_csv))
@@ -180,9 +199,10 @@ def main():
     write_csv(action_rows, action_path)
     t1 = time.perf_counter()
     t = t1 - t0
-    print(f"Processed {len(files)} episodes in {t:.3f}s. Images saved: {images_saved}, missing: {missing}.")
+    print(
+        f"Processed {len(files)} episodes in {t:.3f}s. Images saved: {images_saved}, missing: {missing}."
+    )
 
 
 if __name__ == "__main__":
     main()
-
